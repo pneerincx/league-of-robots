@@ -108,7 +108,7 @@
   become: true
 
 - name: Get a list of currently existing services.
-  ansible.builtin.service_facts:  # Results in "services" variable.
+  ansible.builtin.service_facts:
 
 - name: Disable conflicting services.
   ansible.builtin.systemd:
@@ -116,8 +116,7 @@
     state: stopped
     enabled: false
     daemon_reload: true
-  register: nslcd_status
-  when: "'nslcd' in services"
+  when: "'nslcd' in ansible_facts['services']"
   become: true
 
 - name: Deploy custom script to fetch public keys from LDAP servers.
