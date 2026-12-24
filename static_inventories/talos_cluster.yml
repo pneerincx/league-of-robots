@@ -96,6 +96,9 @@ all:
           local_volume_extra:
             - name: apps
               size: 300
+    ldap_server:
+      hosts:
+        tl-dai:
     user_interface:
       hosts:
         talos:
@@ -373,6 +376,7 @@ administration:
     sys_admin_interface:
     deploy_admin_interface:
     user_interface:
+    ldap_server:
 cluster:
   children:
     compute_node:
