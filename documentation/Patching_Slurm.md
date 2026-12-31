@@ -99,28 +99,24 @@ tar -xvjf slurm-${SLURM_VERSION}.tar.bz2
 
 ### 3. Patching slurmd source
 
-Disabled UID check in **_rpc_stat_jobacct** function of
+Disabled UID check in ```_rpc_stat_jobacct``` function of
 ```
 slurm-${SLURM_VERSION}/src/slurmd/slurmd/req.c
 ```
-to allow all users to retrieve job stats for all jobs with ```sstat```.
+to allow all users to retrieve job stats for all jobs with ```sstat```:
 
 ```
 	/*
 	 * check that requesting user ID is the Slurm UID or root
+	 *
 	 * DISABLED to allow sstat to retrieve job stats for all running jobs of all users.
 	 * This may have a negative impact on highly parallellized apps or large clusters.
 	 */
-	/*if ((msg->auth_uid != uid) &&
-	*    !_slurm_authorized_user(msg->auth_uid)) {
-	*	error("stat_jobacct from uid %u for job %u owned by uid %u",
-	*	      msg->auth_uid, req->job_id, uid);
-	*
-	*	if (msg->conn_fd >= 0) {
-	*		slurm_send_rc_msg(msg, ESLURM_USER_ID_MISSING);
-	*		close(fd);
-	*		return;
-	*	}
+	/*if ((msg->auth.uid != uid) && !validate_internal_msg(msg)) {
+	 *       error("stat_jobacct from %pu for %pI owned by uid %u",
+	 *             &msg->auth, &req->step_id, uid);
+	 *       slurm_send_rc_msg(msg, ESLURM_USER_ID_MISSING);
+	 *       return;
 	}*/
 ```
 
