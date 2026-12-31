@@ -8,15 +8,15 @@
     group: ldap
   become: true
 
-- name: "Query OpenLDAP config database and search for {{ ldap_domains[ldap_domain]['base'] }} olcDatabase"
+- name: "Query OpenLDAP config database and search for {{ ldap_domain_config['base'] }} olcDatabase"
   community.general.ldap_search:
     server_uri: "ldapi://%2Fvar%2Frun%2Fslapd%2Fldapi"
     scope: children
     dn: cn=config
-    filter: "(olcSuffix={{ ldap_domains[ldap_domain]['base'] }})"
+    filter: "(olcSuffix={{ ldap_domain_config['base'] }})"
     attrs:
       - olcDatabase
-  register: mdb_of_current_domain
+  register: db_of_current_domain
   become: true
 
 - name: 'Query OpenLDAP config database for list of all existing databases.'
@@ -41,11 +41,11 @@
         | map('int')
         | sort
         | last + 1
-        if mdb_of_current_domain.results
+        if db_of_current_domain['results']
           | selectattr('olcDatabase', 'defined')
           | list | length == 0
         else
-          mdb_of_current_domain.results
+          db_of_current_domain.results
           | selectattr('olcDatabase', 'defined')
           | map(attribute='olcDatabase')
           | join('')
@@ -56,12 +56,12 @@
     - name: 'Debug the indexes'
       ansible.builtin.debug:
         msg:
-          - "ldap_server_existing_databases: {{ existing_databases }}"
-          - "ldap_server_use_database_index: {{ use_database_index }}"
-    - name: 'Create database for "{{ ldap_domain }}" domain in the OpenLDAP config database {{ use_database_index_brackets }}.'
+          - "ldap_server existing_databases: {{ existing_databases }}"
+          - "ldap_server use_database_index: {{ use_database_index }}"
+    - name: "Create database for the {{ ldap_domain }} domain in the OpenLDAP config database {{ use_database_index_brackets }}."
       community.general.ldap_entry:
         server_uri: "ldapi://%2Fvar%2Frun%2Fslapd%2Fldapi"
-        dn: "olcDatabase={{ use_database_index_brackets }}mdb,cn=config"
+        dn: "olcDatabase={{ use_database_index_brackets }}{{ ldap_domain_config['backend'] | default('mdb') }},cn=config"
         state: present
         objectClass:
           - olcDatabaseConfig
@@ -70,20 +70,20 @@
           #
           # These attributes cannot be changed with this role.
           #
-          olcDatabase: "{{ use_database_index_brackets }}mdb"
+          olcDatabase: "{{ use_database_index_brackets }}{{ ldap_domain_config['backend'] | default('mdb') }}"
           olcDbDirectory: "/usr/local/openldap/var/{{ ldap_domain }}-data"
-          olcSuffix: "{{ ldap_domains[ldap_domain]['base'] }}"
-      when: mdb_of_current_domain.results | selectattr('olcDatabase', 'defined') | list | length == 0
+          olcSuffix: "{{ ldap_domain_config['base'] }}"
+      when: db_of_current_domain['results'] | selectattr('olcDatabase', 'defined') | list | length == 0
 
     - name: 'Update "{{ ldap_domain }}" database attributes in the OpenLDAP config database.'
       community.general.ldap_attrs:
         server_uri: "ldapi://%2Fvar%2Frun%2Fslapd%2Fldapi"
-        dn: "olcDatabase={{ use_database_index_brackets }}mdb,cn=config"
+        dn: "olcDatabase={{ use_database_index_brackets }}{{ ldap_domain_config['backend'] | default('mdb') }},cn=config"
         state: exact
         attributes:
           olcDbMode: '0600'
           olcDbMaxSize: 104857600
-          olcRootDN: "cn=manager,{{ ldap_domains[ldap_domain]['base'] }}"
+          olcRootDN: "cn=manager,{{ ldap_domain_config['base'] }}"
           olcRootPW: "{{ openldap_root_hash }}"
           olcLimits: '{0}users size=unlimited time=unlimited'
           olcMonitoring: 'TRUE'
@@ -97,7 +97,7 @@
     - name: 'Update OpenLDAP config database to create memberOf overlay for dynamic memberOf attributes in "{{ ldap_domain }}" database.'
       community.general.ldap_entry:
         server_uri: "ldapi://%2Fvar%2Frun%2Fslapd%2Fldapi"
-        dn: "olcDatabase={{ use_database_index_brackets }}mdb,cn=config"
+        dn: "olcDatabase={{ use_database_index_brackets }}{{ ldap_domain_config['backend'] | default('mdb') }},cn=config"
         state: present
         objectClass:
           - olcOverlayConfig
@@ -118,14 +118,14 @@
     - name: 'Update "{{ ldap_domain }}" database ACLs in the OpenLDAP config database.'
       community.general.ldap_attrs:
         server_uri: "ldapi://%2Fvar%2Frun%2Fslapd%2Fldapi"
-        dn: "olcDatabase={{ use_database_index_brackets }}mdb,cn=config"
+        dn: "olcDatabase={{ use_database_index_brackets }}{{ ldap_domain_config['backend'] | default('mdb') }},cn=config"
         state: exact
         ordered: true
         attributes:
           olcAccess:
             - to * by dn.exact=gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth manage by * break
             - to attrs=userPassword by anonymous auth by * none
-            - to dn.subtree="{{ ldap_domains[ldap_domain]['base'] }}"
+            - to dn.subtree="{{ ldap_domain_config['base'] }}"
               by dn="{{ ldap_credentials[ldap_domain]['admin']['dn'] }}" write
               by dn="{{ ldap_credentials[ldap_domain]['readonly']['dn'] }}" read
               by * none
@@ -133,7 +133,7 @@
     - name: 'Create top level entry in "{{ ldap_domain }}" LDAP database.'
       community.general.ldap_entry:
         server_uri: "ldapi://%2Fvar%2Frun%2Fslapd%2Fldapi"
-        dn: "{{ ldap_domains[ldap_domain]['base'] }}"
+        dn: "{{ ldap_domain_config['base'] }}"
         state: present
         objectClass:
           - domain
@@ -164,20 +164,20 @@
         state: exact
         attributes:
           userPassword: "{{ ldap_credentials[ldap_domain][item]['hash'] }}"
-          description: "LDAP {{ item }} user for {{ ldap_domains[ldap_domain]['base'] }}."
+          description: "LDAP {{ item }} user for {{ ldap_domain_config['base'] }}."
       loop: "{{ ldap_functional_accounts | flatten(levels=1) }}"
 
     - name: 'Configure replication provider for "{{ ldap_domain }}" database.'
       community.general.ldap_attrs:
         server_uri: "ldapi://%2Fvar%2Frun%2Fslapd%2Fldapi"
-        dn: "olcDatabase={{ use_database_index_brackets }}mdb,cn=config"
+        dn: "olcDatabase={{ use_database_index_brackets }}{{ ldap_domain_config['backend'] | default('mdb') }},cn=config"
         state: exact
         ordered: true
         attributes:
           olcSyncrepl:
             - rid=001
-              provider="{{ ldap_domains[ldap_domain]['replication_provider_uri'] }}/"
-              searchbase="{{ ldap_domains[ldap_domain]['replication_provider_base'] }}"
+              provider="{{ ldap_domain_config['replication_provider_uri'] }}/"
+              searchbase="{{ ldap_domain_config['replication_provider_base'] }}"
               type=refreshAndPersist
               bindmethod=simple
               binddn="{{ ldap_credentials[ldap_domain]['replication_provider']['dn'] }}"
@@ -187,6 +187,6 @@
               network-timeout=5
               tls_cacert="/etc/pki/tls/certs/ca-bundle.trust.crt"
       when:
-        - ldap_domains[ldap_domain]['replication_provider_uri'] is defined and ldap_domains[ldap_domain]['replication_provider_uri'] | length >= 1
-        - ldap_domains[ldap_domain]['replication_provider_base'] is defined and ldap_domains[ldap_domain]['replication_provider_base'] | length >= 1
+        - ldap_domain_config['replication_provider_uri'] is defined and ldap_domain_config['replication_provider_uri'] | length >= 1
+        - ldap_domain_config['replication_provider_base'] is defined and ldap_domain_config['replication_provider_base'] | length >= 1
 ...

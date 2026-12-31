@@ -142,7 +142,8 @@
   ansible.builtin.include_tasks:
     file: manage_ldap_domains.yml
   vars:
-    ldap_domain: "{{ ldap_domain_item.key }}"
+    ldap_domain: "{{ ldap_domain_item['key'] }}"
+    ldap_domain_config: "{{ ldap_domain_item['value'] }}"
     ldap_functional_accounts:
       - admin
       - readonly

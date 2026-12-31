@@ -1,0 +1,38 @@
+# =====================================================================
+# Meta Database "martini"
+# Proxies
+#  1. Functional accounts LDAP
+#  2. Federated identities LDAP
+# =====================================================================
+dn: olcDatabase={2}meta,cn=config
+objectClass: olcDatabaseConfig
+objectClass: olcMetaConfig
+olcDatabase: {2}meta
+olcSuffix: dc=meta,dc=local
+olcRootDN: cn=admin,dc=meta,dc=local
+olcRootPW: secret
+
+# Target 1: Functional accounts LDAP (users only)
+dn: olcMetaTarget={0}ldapA,olcDatabase={2}meta,cn=config
+objectClass: olcMetaTargetConfig
+olcMetaTarget: {0}ldapA
+olcMetaTargetURI: ldap://example.com
+olcMetaTargetSuffixMassage: "ou=ldapA,dc=meta,dc=local" "dc=domainA,dc=com"
+
+# Target 2: Federated identities LDAP (Source of users and groups)
+dn: olcMetaTarget={1}ldapB,olcDatabase={2}meta,cn=config
+objectClass: olcMetaTargetConfig
+olcMetaTarget: {1}ldapB
+olcMetaTargetURI: ldap://example.com
+olcMetaTargetSuffixMassage: "ou=ldapB,dc=meta,dc=local" "dc=domainB,dc=com"
+
+# =====================================================================
+# Dynlist Overlay on Meta Database
+#  * Computes 'member' AND reverse 'memberOf' attributes
+#  * Requires OpenLDAP >= 2.5.x
+# =====================================================================
+dn: olcOverlay={0}dynlist,olcDatabase={2}meta,cn=config
+objectClass: olcOverlayConfig
+objectClass: olcDynListConfig
+olcOverlay: {0}dynlist
+olcDynListAttrSet: {0}groupOfURLs memberURL member+memberOf@groupOfNames
